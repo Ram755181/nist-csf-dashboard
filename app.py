@@ -1,11 +1,12 @@
 import streamlit as st
 import pandas as pd
+import altair as alt
 
 # Page Configuration
-st.set_page_config(page_title="NIST CSF 2.0 Assessment Tool", layout="wide")
+st.set_page_config(page_title="LTA NIST CSF 2.0 Dashboard", page_icon="🛡️", layout="wide")
 
-st.title("🛡️ Student Org NIST CSF 2.0 Risk Dashboard")
-st.subheader("Interactive Governance, Risk & Remediation Simulator")
+st.title("🛡️ LTA NIST CSF 2.0 Risk Dashboard")
+st.subheader("Law & Trial Association at UT Dallas: Governance, Risk & Remediation Simulator")
 
 # 1. File Uploader or Default Load
 st.sidebar.header("📂 1. Data Source")
@@ -88,8 +89,31 @@ try:
 
     with tab1:
         st.subheader("Maturity Score by NIST Function")
+        # Average score per function, shown in NIST order and colored with the
+        # same Red / Yellow / Green bands as our Excel dashboard.
+        nist_order = ["Govern", "Identify", "Protect", "Detect", "Respond", "Recover"]
         func_scores = simulated_df.groupby("Function")["Rating"].mean().reset_index()
-        st.bar_chart(data=func_scores, x="Function", y="Rating", color="#2e7bcf")
+        func_scores["Rating"] = func_scores["Rating"].round(2)
+        func_scores["Status"] = pd.cut(
+            func_scores["Rating"], bins=[-0.01, 1.2, 2.2, 3.0], labels=["Red", "Yellow", "Green"]
+        ).astype(str)
+        order = [f for f in nist_order if f in set(func_scores["Function"])]
+
+        bars = alt.Chart(func_scores).mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4).encode(
+            x=alt.X("Function:N", sort=order, title=None, axis=alt.Axis(labelAngle=0)),
+            y=alt.Y("Rating:Q", title="Average score (0-3)", scale=alt.Scale(domain=[0, 3])),
+            color=alt.Color(
+                "Status:N",
+                scale=alt.Scale(domain=["Red", "Yellow", "Green"], range=["#e06666", "#f1c232", "#6aa84f"]),
+                legend=alt.Legend(title="Status", orient="bottom"),
+            ),
+            tooltip=["Function", "Rating", "Status"],
+        )
+        labels = bars.mark_text(dy=-8, fontSize=14, fontWeight="bold").encode(
+            text=alt.Text("Rating:Q", format=".2f")
+        )
+        st.altair_chart((bars + labels).properties(height=380), width="stretch")
+        st.caption("Red = 0.0-1.2 · Yellow = 1.3-2.2 · Green = 2.3-3.0 (same bands as our Excel dashboard)")
 
         st.subheader("Detailed Control Assessment")
         def highlight_scores(val):
